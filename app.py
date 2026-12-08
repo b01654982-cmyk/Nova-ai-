@@ -3,6 +3,7 @@ import json
 import sqlite3
 import base64
 import uuid
+import urllib.request
 from pathlib import Path
 from sqlalchemy import text
 from datetime import datetime, timezone
@@ -50,13 +51,32 @@ def load_user(user_id):
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 API_KEY = os.getenv("GEMINI_API_KEY")
-DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_DEFAULT_MODEL = os.getenv(
+    "GEMINI_MODEL", "gemini-3.5-flash-lite"
+)
 
-AVAILABLE_MODELS = [
+GEMINI_MODELS = [
     model.strip()
-    for model in os.getenv("GEMINI_MODELS", DEFAULT_MODEL).split(",")
+    for model in os.getenv(
+        "GEMINI_MODELS", GEMINI_DEFAULT_MODEL
+    ).split(",")
     if model.strip()
 ]
+
+OLLAMA_BASE_URL = os.getenv(
+    "OLLAMA_BASE_URL", "http://127.0.0.1:11434"
+).rstrip("/")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "true").lower() in (
+    "1", "true", "yes", "on"
+)
+
+if OLLAMA_ENABLED:
+    DEFAULT_MODEL = "ollama:" + OLLAMA_MODEL
+    AVAILABLE_MODELS = [DEFAULT_MODEL, *GEMINI_MODELS]
+else:
+    DEFAULT_MODEL = GEMINI_DEFAULT_MODEL
+    AVAILABLE_MODELS = GEMINI_MODELS
 
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
@@ -399,9 +419,6 @@ def delete_chat(chat_id):
 @app.route("/api/chat/stream", methods=["POST"])
 @login_required
 def stream_chat():
-    if not client:
-        return jsonify({"error": "Gemini API key is not configured."}), 503
-
     data = request.get_json(silent=True) or {}
 
     message = data.get("message", "")
@@ -426,6 +443,23 @@ def stream_chat():
 
     if not isinstance(images, list) or len(images) > 4:
         return jsonify({"error": "Maximum 4 images are allowed."}), 400
+
+    is_ollama = model.startswith("ollama:")
+
+    if is_ollama and images:
+        return jsonify({
+            "error": "Qwen lokal modeli hozircha rasmlarni tahlil qilmaydi. Gemini modelini tanlang."
+        }), 400
+
+    if is_ollama and web_search:
+        return jsonify({
+            "error": "Search hozircha faqat Gemini modellarida ishlaydi."
+        }), 400
+
+    if not is_ollama and not client:
+        return jsonify({
+            "error": "Gemini API kaliti sozlanmagan. Lokal Qwen modelini tanlang."
+        }), 503
 
     if chat_id:
         chat = get_user_chat(current_user.id, chat_id)
@@ -517,6 +551,85 @@ def stream_chat():
         }) + "\n\n"
 
         try:
+            if is_ollama:
+                ollama_messages = [
+                    {"role": "system", "content": SYSTEM_PROMPT}
+                ]
+
+                for item in history[-20:]:
+                    role = item["role"]
+                    if role == "model":
+                        role = "assistant"
+
+                    if role in ("user", "assistant"):
+                        ollama_messages.append({
+                            "role": role,
+                            "content": item["content"][:10000]
+                        })
+
+                if message:
+                    ollama_messages.append({
+                        "role": "user",
+                        "content": message[:10000]
+                    })
+
+                payload = json.dumps({
+                    "model": OLLAMA_MODEL,
+                    "messages": ollama_messages,
+                    "stream": True,
+                    "options": {
+                        "temperature": 0.7
+                    }
+                }).encode("utf-8")
+
+                ollama_request = urllib.request.Request(
+                    OLLAMA_BASE_URL + "/api/chat",
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST"
+                )
+
+                with urllib.request.urlopen(
+                    ollama_request, timeout=300
+                ) as response:
+                    for raw_line in response:
+                        if not raw_line.strip():
+                            continue
+
+                        result = json.loads(raw_line.decode("utf-8"))
+
+                        if result.get("error"):
+                            raise RuntimeError("Ollama generation failed")
+
+                        chunk_text = (
+                            result.get("message", {}).get("content", "")
+                        )
+
+                        if chunk_text:
+                            assistant_text += chunk_text
+                            yield "event: token\ndata: " + json.dumps({
+                                "text": chunk_text
+                            }, ensure_ascii=False) + "\n\n"
+
+                if assistant_text:
+                    with app.app_context():
+                        saved_chat = get_user_chat(user_id, chat_id)
+                        if saved_chat:
+                            save_user_message(
+                                saved_chat, "model", assistant_text
+                            )
+
+                    yield "event: done\ndata: " + json.dumps({
+                        "chat_id": chat_id,
+                        "sources": []
+                    }, ensure_ascii=False) + "\n\n"
+                else:
+                    yield "event: error\ndata: " + json.dumps({
+                        "error": "Ollama javob qaytarmadi."
+                    }, ensure_ascii=False) + "\n\n"
+
+                return
+
             config_options = {
                 "system_instruction": SYSTEM_PROMPT,
                 "temperature": 0.7,
@@ -586,10 +699,10 @@ def stream_chat():
                 }) + "\n\n"
 
         except Exception:
-            app.logger.exception("Gemini streaming request failed")
+            app.logger.exception("AI streaming request failed")
 
             yield "event: error\ndata: " + json.dumps({
-                "error": "Nova AI could not generate a response. Check your model, API key and connection."
+                "error": "Nova AI javob yarata olmadi. Model ishlayotganini tekshiring."
             }) + "\n\n"
 
     return Response(
