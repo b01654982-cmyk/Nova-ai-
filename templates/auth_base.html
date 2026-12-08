@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} — Nova AI</title>
+<style>
+:root {
+    color-scheme: dark;
+    --bg:#111114;
+    --panel:#19191e;
+    --border:#303038;
+    --text:#eeeeF2;
+    --muted:#96969f;
+    --accent:#8b7cff;
+}
+* {box-sizing:border-box}
+body {
+    margin:0;
+    min-height:100vh;
+    display:grid;
+    place-items:center;
+    padding:20px;
+    background:var(--bg);
+    color:var(--text);
+    font-family:Inter,system-ui,sans-serif;
+}
+.card {
+    width:100%;
+    max-width:420px;
+    padding:34px;
+    border:1px solid var(--border);
+    border-radius:20px;
+    background:var(--panel);
+    box-shadow:0 20px 70px #0005;
+}
+.brand {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:11px;
+    margin-bottom:30px;
+    font-size:23px;
+    font-weight:750;
+}
+.logo {
+    width:39px;height:39px;
+    display:grid;place-items:center;
+    border-radius:13px;
+    background:linear-gradient(135deg,#9d8cff,#5948d9);
+}
+h1 {font-size:25px;text-align:center;margin:0 0 9px}
+.subtitle {text-align:center;color:var(--muted);font-size:14px;margin-bottom:27px}
+label {display:block;font-size:13px;margin:17px 0 8px}
+input {
+    width:100%;
+    padding:13px;
+    border:1px solid var(--border);
+    border-radius:10px;
+    outline:none;
+    background:#111114;
+    color:var(--text);
+}
+input:focus {border-color:var(--accent)}
+.submit {
+    width:100%;
+    margin-top:24px;
+    padding:13px;
+    border:0;
+    border-radius:10px;
+    background:linear-gradient(135deg,#9d8cff,#6655e8);
+    color:white;
+    font-weight:700;
+    cursor:pointer;
+}
+.submit:hover {filter:brightness(1.1)}
+.footer {text-align:center;color:var(--muted);font-size:14px;margin-top:23px}
+a {color:#a99cff;text-decoration:none}
+a:hover {text-decoration:underline}
+.errors {color:#ff8585;font-size:12px;margin-top:6px}
+.flash {
+    padding:11px;
+    margin-bottom:15px;
+    border-radius:9px;
+    background:#39272c;
+    color:#ffaaaa;
+    font-size:13px;
+}
+@media(max-width:480px) {.card{padding:25px 20px}}
+</style>
+</head>
+<body>
+<div class="card">
+    <div class="brand"><span class="logo">✦</span> Nova AI</div>
+
+    {% block content %}{% endblock %}
+</div>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{% extends "auth_base.html" %}
+{% set title = "Create account" %}
+
+{% block content %}
+<h1>Create your account</h1>
+<p class="subtitle">Start your journey with Nova AI.</p>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="flash">{{ message }}</div>
+{% endfor %}
+
+<form method="POST">
+    {{ form.hidden_tag() }}
+
+    <label for="username">Username</label>
+    {{ form.username(id="username", placeholder="Choose a username", autocomplete="username") }}
+    {% for error in form.username.errors %}<div class="errors">{{ error }}</div>{% endfor %}
+
+    <label for="email">Email</label>
+    {{ form.email(id="email", placeholder="you@example.com", autocomplete="email") }}
+    {% for error in form.email.errors %}<div class="errors">{{ error }}</div>{% endfor %}
+
+    <label for="password">Password</label>
+    {{ form.password(id="password", placeholder="At least 8 characters", autocomplete="new-password") }}
+    {% for error in form.password.errors %}<div class="errors">{{ error }}</div>{% endfor %}
+
+    <label for="confirm_password">Confirm password</label>
+    {{ form.confirm_password(id="confirm_password", placeholder="Repeat your password", autocomplete="new-password") }}
+    {% for error in form.confirm_password.errors %}<div class="errors">{{ error }}</div>{% endfor %}
+
+    <button class="submit" type="submit">Create account</button>
+</form>
+
+<div class="footer">Already have an account? <a href="{{ url_for('login') }}">Log in</a></div>
+{% endblock %}

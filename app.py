@@ -4,6 +4,7 @@ import sqlite3
 import base64
 import uuid
 from pathlib import Path
+from sqlalchemy import text
 from datetime import datetime, timezone
 
 from flask import (
@@ -14,12 +15,38 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from flask_migrate import Migrate
+from flask_login import LoginManager, login_user, logout_user, login_required, current_user
+from config import Config
+from models import db, User, Chat, Message
+from forms import RegisterForm, LoginForm
+from flask_wtf.csrf import CSRFProtect
+from werkzeug.security import generate_password_hash, check_password_hash
+from flask import redirect, url_for, flash
+
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "nova.db"
 
 load_dotenv(BASE_DIR / ".env")
 
 app = Flask(__name__)
+app.config.from_object(Config)
+
+csrf = CSRFProtect(app)
+
+db.init_app(app)
+migrate = Migrate(app, db)
+
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = "login"
+
+
+@login_manager.user_loader
+def load_user(user_id):
+    return db.session.get(User, int(user_id))
+
+
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 API_KEY = os.getenv("GEMINI_API_KEY")
@@ -124,12 +151,133 @@ def get_chat_messages(chat_id):
     return [dict(row) for row in rows]
 
 
+# ---------------- POSTGRESQL CHAT FUNCTIONS ----------------
+
+def create_user_chat(user_id, title="New chat", model=DEFAULT_MODEL):
+    chat = Chat(
+        id=str(uuid.uuid4()),
+        user_id=user_id,
+        title=title[:100],
+        model=model
+    )
+    db.session.add(chat)
+    db.session.commit()
+    return chat
+
+
+def get_user_chat(user_id, chat_id):
+    return Chat.query.filter_by(
+        id=chat_id,
+        user_id=user_id
+    ).first()
+
+
+def save_user_message(chat, role, content):
+    message = Message(
+        chat_id=chat.id,
+        role=role,
+        content=content
+    )
+    db.session.add(message)
+    chat.updated_at = datetime.now(timezone.utc)
+    db.session.commit()
+
+
+def get_user_chat_messages(chat):
+    return [
+        {
+            "role": message.role,
+            "content": message.content,
+            "created_at": message.created_at.isoformat()
+        }
+        for message in chat.messages
+    ]
+
+
 init_db()
+
+
+
+
+# ---------------- AUTHENTICATION ----------------
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if current_user.is_authenticated:
+        return redirect(url_for("home"))
+
+    form = RegisterForm()
+
+    if form.validate_on_submit():
+        username = form.username.data.strip()
+        email = form.email.data.strip().lower()
+
+        existing = User.query.filter(
+            db.or_(
+                db.func.lower(User.username) == username.lower(),
+                db.func.lower(User.email) == email
+            )
+        ).first()
+
+        if existing:
+            flash("Username or email is already registered.", "error")
+        else:
+            user = User(
+                username=username,
+                email=email,
+                password_hash=generate_password_hash(form.password.data)
+            )
+
+            db.session.add(user)
+            db.session.commit()
+
+            login_user(user)
+            flash("Your account has been created successfully.", "success")
+            return redirect(url_for("home"))
+
+    return render_template("register.html", form=form)
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for("home"))
+
+    form = LoginForm()
+
+    if form.validate_on_submit():
+        identity = form.username.data.strip()
+
+        user = User.query.filter(
+            db.or_(
+                db.func.lower(User.username) == identity.lower(),
+                db.func.lower(User.email) == identity.lower()
+            )
+        ).first()
+
+        if user and check_password_hash(
+            user.password_hash,
+            form.password.data
+        ):
+            login_user(user, fresh=True)
+            return redirect(url_for("home"))
+
+        flash("Invalid username/email or password.", "error")
+
+    return render_template("login.html", form=form)
+
+
+@app.route("/logout", methods=["POST"])
+@login_required
+def logout():
+    logout_user()
+    return redirect(url_for("login"))
 
 
 # ---------------- MAIN PAGE ----------------
 
 @app.route("/")
+@login_required
 def home():
     return render_template("index.html")
 
@@ -147,17 +295,31 @@ def models():
 # ---------------- CHATS ----------------
 
 @app.route("/api/chats", methods=["GET"])
+@login_required
 def list_chats():
-    with get_db() as db:
-        rows = db.execute(
-            """SELECT id, title, model, created_at, updated_at
-            FROM chats ORDER BY updated_at DESC"""
-        ).fetchall()
+    chats = (
+        Chat.query
+        .filter_by(user_id=current_user.id)
+        .order_by(Chat.updated_at.desc())
+        .all()
+    )
 
-    return jsonify({"chats": [dict(row) for row in rows]})
+    return jsonify({
+        "chats": [
+            {
+                "id": chat.id,
+                "title": chat.title,
+                "model": chat.model,
+                "created_at": chat.created_at.isoformat(),
+                "updated_at": chat.updated_at.isoformat()
+            }
+            for chat in chats
+        ]
+    })
 
 
 @app.route("/api/chats", methods=["POST"])
+@login_required
 def new_chat():
     data = request.get_json(silent=True) or {}
     model = data.get("model", DEFAULT_MODEL)
@@ -165,33 +327,40 @@ def new_chat():
     if model not in AVAILABLE_MODELS:
         model = DEFAULT_MODEL
 
-    chat_id = create_chat(model=model)
+    chat = create_user_chat(
+        user_id=current_user.id,
+        model=model
+    )
 
     return jsonify({
-        "id": chat_id,
-        "title": "New chat",
-        "model": model
-    })
+        "id": chat.id,
+        "title": chat.title,
+        "model": chat.model
+    }), 201
 
 
 @app.route("/api/chats/<chat_id>", methods=["GET"])
+@login_required
 def read_chat(chat_id):
-    with get_db() as db:
-        chat = db.execute(
-            "SELECT * FROM chats WHERE id = ?",
-            (chat_id,)
-        ).fetchone()
+    chat = get_user_chat(current_user.id, chat_id)
 
     if not chat:
         return jsonify({"error": "Chat not found"}), 404
 
     return jsonify({
-        "chat": dict(chat),
-        "messages": get_chat_messages(chat_id)
+        "chat": {
+            "id": chat.id,
+            "title": chat.title,
+            "model": chat.model,
+            "created_at": chat.created_at.isoformat(),
+            "updated_at": chat.updated_at.isoformat()
+        },
+        "messages": get_user_chat_messages(chat)
     })
 
 
 @app.route("/api/chats/<chat_id>", methods=["PATCH"])
+@login_required
 def update_chat(chat_id):
     data = request.get_json(silent=True) or {}
     title = data.get("title")
@@ -199,26 +368,28 @@ def update_chat(chat_id):
     if not isinstance(title, str) or not title.strip():
         return jsonify({"error": "Invalid title"}), 400
 
-    with get_db() as db:
-        result = db.execute(
-            "UPDATE chats SET title = ?, updated_at = ? WHERE id = ?",
-            (title.strip()[:100], now(), chat_id)
-        )
+    chat = get_user_chat(current_user.id, chat_id)
 
-    if result.rowcount == 0:
+    if not chat:
         return jsonify({"error": "Chat not found"}), 404
+
+    chat.title = title.strip()[:100]
+    chat.updated_at = datetime.now(timezone.utc)
+    db.session.commit()
 
     return jsonify({"success": True})
 
 
 @app.route("/api/chats/<chat_id>", methods=["DELETE"])
+@login_required
 def delete_chat(chat_id):
-    with get_db() as db:
-        db.execute("DELETE FROM messages WHERE chat_id = ?", (chat_id,))
-        result = db.execute("DELETE FROM chats WHERE id = ?", (chat_id,))
+    chat = get_user_chat(current_user.id, chat_id)
 
-    if result.rowcount == 0:
+    if not chat:
         return jsonify({"error": "Chat not found"}), 404
+
+    db.session.delete(chat)
+    db.session.commit()
 
     return jsonify({"success": True})
 
@@ -226,16 +397,26 @@ def delete_chat(chat_id):
 # ---------------- STREAMING CHAT ----------------
 
 @app.route("/api/chat/stream", methods=["POST"])
+@login_required
 def stream_chat():
     if not client:
         return jsonify({"error": "Gemini API key is not configured."}), 503
 
     data = request.get_json(silent=True) or {}
 
-    message = data.get("message", "").strip()
+    message = data.get("message", "")
     chat_id = data.get("chat_id")
     model = data.get("model", DEFAULT_MODEL)
     images = data.get("images", [])
+    web_search = data.get("web_search", False)
+
+    if not isinstance(web_search, bool):
+        return jsonify({"error": "Invalid web search setting."}), 400
+
+    if not isinstance(message, str):
+        return jsonify({"error": "Invalid message."}), 400
+
+    message = message.strip()
 
     if not message and not images:
         return jsonify({"error": "Message is empty."}), 400
@@ -247,21 +428,18 @@ def stream_chat():
         return jsonify({"error": "Maximum 4 images are allowed."}), 400
 
     if chat_id:
-        with get_db() as db:
-            chat = db.execute(
-                "SELECT id FROM chats WHERE id = ?",
-                (chat_id,)
-            ).fetchone()
+        chat = get_user_chat(current_user.id, chat_id)
 
         if not chat:
             return jsonify({"error": "Chat not found."}), 404
     else:
-        chat_id = create_chat(
+        chat = create_user_chat(
+            user_id=current_user.id,
             title=(message[:45] if message else "Image analysis"),
             model=model
         )
 
-    history = get_chat_messages(chat_id)
+    history = get_user_chat_messages(chat)
 
     parts = []
 
@@ -325,7 +503,10 @@ def stream_chat():
     })
 
     user_text = message or "[Image attachment]"
-    save_message(chat_id, "user", user_text)
+    save_user_message(chat, "user", user_text)
+
+    chat_id = chat.id
+    user_id = current_user.id
 
     def generate():
         assistant_text = ""
@@ -336,17 +517,48 @@ def stream_chat():
         }) + "\n\n"
 
         try:
+            config_options = {
+                "system_instruction": SYSTEM_PROMPT,
+                "temperature": 0.7,
+                "max_output_tokens": 4096
+            }
+
+            if web_search:
+                config_options["tools"] = [
+                    types.Tool(google_search=types.GoogleSearch())
+                ]
+
             stream = client.models.generate_content_stream(
                 model=model,
                 contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    temperature=0.7,
-                    max_output_tokens=4096
-                )
+                config=types.GenerateContentConfig(**config_options)
             )
 
+            sources = []
+            seen_urls = set()
+
             for chunk in stream:
+                for candidate in (getattr(chunk, "candidates", None) or []):
+                    grounding = getattr(candidate, "grounding_metadata", None)
+
+                    for item in (
+                        getattr(grounding, "grounding_chunks", None) or []
+                    ):
+                        web_source = getattr(item, "web", None)
+                        uri = getattr(web_source, "uri", None)
+                        title = getattr(web_source, "title", None)
+
+                        if (
+                            isinstance(uri, str)
+                            and uri.startswith(("https://", "http://"))
+                            and uri not in seen_urls
+                        ):
+                            seen_urls.add(uri)
+                            sources.append({
+                                "title": title or uri,
+                                "url": uri
+                            })
+
                 chunk_text = chunk.text or ""
 
                 if chunk_text:
@@ -357,11 +569,17 @@ def stream_chat():
                     }, ensure_ascii=False) + "\n\n"
 
             if assistant_text:
-                save_message(chat_id, "model", assistant_text)
+                with app.app_context():
+                    saved_chat = get_user_chat(user_id, chat_id)
+                    if saved_chat:
+                        save_user_message(
+                            saved_chat, "model", assistant_text
+                        )
 
                 yield "event: done\ndata: " + json.dumps({
-                    "chat_id": chat_id
-                }) + "\n\n"
+                    "chat_id": chat_id,
+                    "sources": sources
+                }, ensure_ascii=False) + "\n\n"
             else:
                 yield "event: error\ndata: " + json.dumps({
                     "error": "Gemini returned an empty response."
@@ -388,12 +606,19 @@ def stream_chat():
 
 @app.route("/api/health")
 def health():
+    try:
+        db.session.execute(text("SELECT 1"))
+        database_status = True
+    except Exception:
+        db.session.rollback()
+        database_status = False
+
     return jsonify({
-        "status": "online",
+        "status": "online" if database_status else "degraded",
         "name": "Nova AI",
         "gemini": bool(client),
-        "database": DB_PATH.exists()
-    })
+        "database": database_status
+    }), 200 if database_status else 503
 
 
 if __name__ == "__main__":

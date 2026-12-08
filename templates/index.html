@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Nova AI</title>
 
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -46,7 +47,7 @@ body {
 }
 button,input,textarea {font:inherit}
 button {cursor:pointer}
-.app {display:flex;height:100vh}
+.app {display:flex;height:100vh;height:100dvh;min-height:0;width:100%;}
 .sidebar {
     width:270px;
     background:var(--panel);
@@ -138,7 +139,25 @@ button {cursor:pointer}
     background:linear-gradient(135deg,#8877ff,#4d3dbb);
     display:grid;place-items:center;color:white;font-weight:bold;
 }
-.main {flex:1;min-width:0;display:flex;flex-direction:column}
+
+.logout-form {margin:0}
+.profile-info {min-width:0;overflow:hidden}
+.profile-info strong {
+    display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.profile-info .status {
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.logout-form .side-button {margin-bottom:0}
+
+.main {
+    flex:1;
+    min-width:0;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+}
+
 .topbar {
     height:64px;
     border-bottom:1px solid var(--border);
@@ -160,11 +179,49 @@ button {cursor:pointer}
     color:var(--text);font-size:17px;
 }
 .icon-btn:hover {background:var(--hover)}
+
+.search-toggle {
+    height:37px;
+    padding:0 12px;
+    border:1px solid var(--border);
+    border-radius:10px;
+    background:var(--panel2);
+    color:var(--text);
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+    white-space:nowrap;
+}
+.search-toggle:hover {background:var(--hover)}
+
+.web-sources {
+    display:flex;
+    flex-direction:column;
+    gap:7px;
+    margin-top:14px;
+    padding:12px 14px;
+    border:1px solid var(--border);
+    border-radius:12px;
+    background:var(--panel2);
+    font-size:13px;
+}
+.web-sources strong {margin-bottom:3px}
+.web-sources a {
+    color:#9b8cff;
+    text-decoration:none;
+    overflow-wrap:anywhere;
+}
+.web-sources a:hover {text-decoration:underline}
+.search-toggle.active {
+    border-color:#8270f5;
+    background:#8270f522;
+    color:#a99bff;
+}
 .mobile-menu {display:none}
 .messages {
-    flex:1;overflow-y:auto;
+    flex:1;min-height:0;overflow-y:auto;
     padding:30px 20px 20px;
-    scroll-behavior:smooth;
+    scroll-behavior:auto;
 }
 .welcome {
     max-width:760px;margin:12vh auto 0;text-align:center;
@@ -194,7 +251,7 @@ button {cursor:pointer}
 .suggestion:hover {border-color:var(--accent);background:var(--hover)}
 .suggestion strong {display:block;margin-bottom:6px}
 .message {
-    max-width:820px;margin:0 auto 27px;
+    width:100%;max-width:1100px;margin:0 auto 27px;
     display:flex;gap:13px;align-items:flex-start;
 }
 .message.user {flex-direction:row-reverse}
@@ -205,7 +262,7 @@ button {cursor:pointer}
 }
 .message.assistant .message-avatar {background:linear-gradient(135deg,#9d8cff,#5948d9);color:white}
 .bubble {
-    max-width:min(690px,90%);
+    max-width:min(1000px,100%);
     line-height:1.7;font-size:14px;
     overflow-wrap:anywhere;
 }
@@ -245,9 +302,9 @@ button {cursor:pointer}
 .typing span:nth-child(2){animation-delay:.2s}
 .typing span:nth-child(3){animation-delay:.4s}
 @keyframes blink {to{opacity:.2;transform:translateY(-4px)}}
-.composer-area {padding:12px 20px 22px}
+.composer-area {width:100%;padding:12px 20px 22px}
 .composer {
-    max-width:820px;margin:auto;
+    width:100%;max-width:1100px;margin:auto;
     background:var(--panel);border:1px solid var(--border);
     border-radius:18px;padding:12px 13px 9px;
     box-shadow:0 8px 35px #00000012;
@@ -302,6 +359,7 @@ button {cursor:pointer}
     .welcome h1 {font-size:27px}
     .suggestions {grid-template-columns:1fr}
     .model-select {max-width:145px;font-size:12px}
+    .search-toggle {padding:0 8px;font-size:11px}
 }
 </style>
 </head>
@@ -327,12 +385,16 @@ button {cursor:pointer}
         <button class="side-button" id="themeButton">☼ &nbsp; Toggle theme</button>
         <button class="side-button" id="exportButton">⇩ &nbsp; Export conversation</button>
         <div class="profile">
-            <div class="avatar">N</div>
-            <div>
-                <strong>Nova AI</strong>
-                <div class="status">Personal AI assistant</div>
+            <div class="avatar">{{ current_user.username[0]|upper }}</div>
+            <div class="profile-info">
+                <strong>{{ current_user.username }}</strong>
+                <div class="status">{{ current_user.email }}</div>
             </div>
         </div>
+        <form class="logout-form" action="{{ url_for('logout') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="side-button" type="submit">⇥ &nbsp; Log out</button>
+        </form>
     </div>
 </aside>
 
@@ -343,6 +405,9 @@ button {cursor:pointer}
             <span class="top-title">Nova AI</span>
         </div>
         <div class="top-left">
+            <button class="search-toggle" id="webSearchToggle" onclick="toggleWebSearch()"
+                    type="button" aria-pressed="false"
+                    title="Enable Google Search">🌐 Search</button>
             <select class="model-select" id="modelSelect">
                 <option>Loading models...</option>
             </select>
@@ -387,6 +452,12 @@ button {cursor:pointer}
                     <button class="tool-btn" id="attachButton" title="Attach images">＋</button>
                     <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple>
                     <button class="tool-btn" id="micButton" title="Voice input">🎙</button>
+                    <select id="voiceLanguage" class="tool-btn" title="Voice language"
+                            style="width:auto;max-width:105px;padding:5px">
+                        <option value="uz-UZ">UZ</option>
+                        <option value="en-US">EN</option>
+                        <option value="ru-RU">RU</option>
+                    </select>
                     <span class="status" id="statusText">Ready</span>
                 </div>
                 <div class="tool-group">
@@ -401,6 +472,25 @@ button {cursor:pointer}
 </div>
 
 <script>
+
+const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+
+async function apiFetch(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    const method = (options.method || "GET").toUpperCase();
+
+    if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+        headers.set("X-CSRFToken", csrfToken);
+    }
+
+    return fetch(url, {
+        ...options,
+        headers,
+        credentials: "same-origin"
+    });
+}
+
+
 const $ = id => document.getElementById(id);
 
 let currentChat = null;
@@ -408,6 +498,19 @@ let chats = [];
 let attachments = [];
 let busy = false;
 let voiceEnabled = false;
+
+let webSearchEnabled = false;
+
+function toggleWebSearch() {
+    webSearchEnabled = !webSearchEnabled;
+
+    const button = $("webSearchToggle");
+    button.classList.toggle("active", webSearchEnabled);
+    button.setAttribute("aria-pressed", String(webSearchEnabled));
+    button.title = webSearchEnabled
+        ? "Google Search enabled"
+        : "Enable Google Search";
+}
 let recognition = null;
 
 marked.setOptions({breaks:true,gfm:true});
@@ -433,8 +536,19 @@ function renderCode(root) {
     });
 }
 
-function scrollBottom() {
-    $("messages").scrollTop = $("messages").scrollHeight;
+function scrollBottom(force = false) {
+    const box = $("messages");
+
+    if (!box) return;
+
+    const distanceFromBottom =
+        box.scrollHeight - box.scrollTop - box.clientHeight;
+
+    if (force || distanceFromBottom < 180) {
+        requestAnimationFrame(() => {
+            box.scrollTop = box.scrollHeight;
+        });
+    }
 }
 
 function showWelcome() {
@@ -500,7 +614,7 @@ function addMessage(role, text, options={}) {
         content.appendChild(tools);
     }
 
-    scrollBottom();
+    scrollBottom(true);
     return content;
 }
 
@@ -511,12 +625,12 @@ function showTyping() {
     row.id = "typing";
     row.innerHTML = `<div class="message-avatar">✦</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
     $("messages").appendChild(row);
-    scrollBottom();
+    scrollBottom(true);
 }
 
 async function loadModels() {
     try {
-        const response = await fetch("/api/models");
+        const response = await apiFetch("/api/models");
         const data = await response.json();
         $("modelSelect").innerHTML = "";
 
@@ -534,7 +648,7 @@ async function loadModels() {
 
 async function loadChats() {
     try {
-        const response = await fetch("/api/chats");
+        const response = await apiFetch("/api/chats");
         const data = await response.json();
         chats = data.chats || [];
         renderChats();
@@ -575,7 +689,7 @@ function renderChats(filter="") {
             const name = prompt("New conversation name:",chat.title);
             if (!name?.trim()) return;
 
-            await fetch(`/api/chats/${chat.id}`,{
+            await apiFetch(`/api/chats/${chat.id}`,{
                 method:"PATCH",
                 headers:{"Content-Type":"application/json"},
                 body:JSON.stringify({title:name.trim()})
@@ -590,7 +704,7 @@ function renderChats(filter="") {
             event.stopPropagation();
             if (!confirm("Delete this conversation?")) return;
 
-            await fetch(`/api/chats/${chat.id}`,{method:"DELETE"});
+            await apiFetch(`/api/chats/${chat.id}`,{method:"DELETE"});
             if (currentChat === chat.id) {
                 currentChat = null;
                 showWelcome();
@@ -607,7 +721,7 @@ function renderChats(filter="") {
 
 async function openChat(id) {
     try {
-        const response = await fetch(`/api/chats/${id}`);
+        const response = await apiFetch(`/api/chats/${id}`);
         const data = await response.json();
         if (!response.ok) throw new Error(data.error);
 
@@ -648,19 +762,31 @@ function parseSSE(buffer, onEvent) {
         let data = "";
 
         for (const line of eventText.split("\n")) {
-            if (line.startsWith("event:")) event = line.slice(6).trim();
-            if (line.startsWith("data:")) data += line.slice(5).trim();
+            if (line.startsWith("event:")) {
+                event = line.slice(6).trim();
+            }
+
+            if (line.startsWith("data:")) {
+                data += line.slice(5).trim();
+            }
         }
 
         if (data) {
-            try { onEvent(event,JSON.parse(data)); }
-            catch {}
+            let parsed;
+
+            try {
+                parsed = JSON.parse(data);
+            } catch (error) {
+                console.error("Invalid SSE JSON:", error, data);
+                continue;
+            }
+
+            onEvent(event, parsed);
         }
     }
 
     return remainder;
 }
-
 async function sendMessage() {
     if (busy) return;
 
@@ -673,79 +799,159 @@ async function sendMessage() {
     $("sendButton").disabled = true;
     $("statusText").textContent = "Thinking...";
 
-    input.value = "";
-    input.style.height = "48px";
-
-    const images = await Promise.all(attachments.map(file =>
-        new Promise((resolve,reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve({data:reader.result});
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-        })
-    ));
-
-    attachments = [];
-    renderPreviews();
-
-    addMessage("user",message || "[Image attachment]");
-    const assistantBubble = addMessage("assistant","", {streaming:true});
+    let assistantBubble = null;
     let answer = "";
-    let failed = false;
+    let completed = false;
 
     try {
-        const response = await fetch("/api/chat/stream",{
-            method:"POST",
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({
+        const images = await Promise.all(
+            attachments.map(file =>
+                new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+
+                    reader.onload = () => {
+                        resolve({ data: reader.result });
+                    };
+
+                    reader.onerror = () => {
+                        reject(new Error("Could not read an attached image."));
+                    };
+
+                    reader.readAsDataURL(file);
+                })
+            )
+        );
+
+        attachments = [];
+        renderPreviews();
+
+        input.value = "";
+        input.style.height = "48px";
+
+        addMessage("user", message || "[Image attachment]");
+
+        assistantBubble = addMessage("assistant", "", {
+            streaming: true
+        });
+
+        const response = await apiFetch("/api/chat/stream", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
                 message,
-                chat_id:currentChat,
-                model:$("modelSelect").value,
-                images
+                chat_id: currentChat,
+                model: $("modelSelect").value,
+                images,
+                web_search: webSearchEnabled
             })
         });
 
         if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || "Request failed");
+            let errorMessage = "Request failed.";
+
+            try {
+                const errorData = await response.json();
+                errorMessage = errorData.error || errorMessage;
+            } catch {}
+
+            throw new Error(errorMessage);
+        }
+
+        if (!response.body) {
+            throw new Error("Streaming is not supported by this response.");
         }
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
+        let failed = false;
+
+        const handleEvent = (event, data) => {
+            if (event === "meta") {
+                currentChat = data.chat_id;
+            }
+
+            if (event === "token") {
+                answer += data.text || "";
+                assistantBubble.innerHTML = safeMarkdown(answer);
+                renderCode(assistantBubble);
+                scrollBottom();
+            }
+
+            if (event === "error") {
+                failed = true;
+                throw new Error(data.error || "Streaming failed.");
+            }
+
+            if (event === "done") {
+                completed = true;
+
+                if (Array.isArray(data.sources) && data.sources.length) {
+                    const sourceBox = document.createElement("div");
+                    sourceBox.className = "web-sources";
+
+                    const heading = document.createElement("strong");
+                    heading.textContent = "🌐 Sources";
+                    sourceBox.appendChild(heading);
+
+                    data.sources.forEach(source => {
+                        if (
+                            !source ||
+                            typeof source.url !== "string" ||
+                            !/^https?:\/\//i.test(source.url)
+                        ) return;
+
+                        const link = document.createElement("a");
+                        link.href = source.url;
+                        link.target = "_blank";
+                        link.rel = "noopener noreferrer";
+                        link.textContent = source.title || source.url;
+                        sourceBox.appendChild(link);
+                    });
+
+                    assistantBubble.appendChild(sourceBox);
+                }
+            }
+        };
 
         while (true) {
-            const {value,done} = await reader.read();
+            const { value, done } = await reader.read();
+
             if (done) break;
 
-            buffer += decoder.decode(value,{stream:true});
-            buffer = parseSSE(buffer,(event,data) => {
-                if (event === "meta") {
-                    currentChat = data.chat_id;
-                }
-
-                if (event === "token") {
-                    answer += data.text;
-                    assistantBubble.innerHTML = safeMarkdown(answer);
-                    renderCode(assistantBubble);
-                    scrollBottom();
-                }
-
-                if (event === "error") {
-                    failed = true;
-                    throw new Error(data.error);
-                }
-            });
+            buffer += decoder.decode(value, { stream: true });
+            buffer = parseSSE(buffer, handleEvent);
         }
 
-        if (!answer && !failed) {
-            throw new Error("No response received.");
+        buffer += decoder.decode();
+
+        if (buffer.trim()) {
+            parseSSE(buffer + "\n\n", handleEvent);
         }
 
-        if (voiceEnabled && answer) speakText(answer);
+        if (failed) {
+            throw new Error("Streaming failed.");
+        }
 
-    } catch(error) {
-        assistantBubble.textContent = "Error: " + error.message;
+        if (!completed) {
+            throw new Error(
+                answer
+                    ? "Connection ended before the response was completed."
+                    : "No response received."
+            );
+        }
+
+        if (voiceEnabled && answer) {
+            speakText(answer);
+        }
+
+    } catch (error) {
+        if (assistantBubble) {
+            assistantBubble.textContent = "Error: " + error.message;
+        } else {
+            alert("Could not send message: " + error.message);
+        }
+
     } finally {
         busy = false;
         $("sendButton").disabled = false;
@@ -753,7 +959,6 @@ async function sendMessage() {
         loadChats();
     }
 }
-
 function renderPreviews() {
     const box = $("previewList");
     box.innerHTML = "";
@@ -781,13 +986,50 @@ function renderPreviews() {
 
 function speakText(text) {
     if (!("speechSynthesis" in window)) {
-        alert("Speech synthesis is not supported in this browser.");
+        $("statusText").textContent = "Speech not supported";
         return;
     }
 
     speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "uz-UZ";
+
+    const cleanText = String(text)
+        .replace(/```[\s\S]*?```/g, " Code block omitted. ")
+        .replace(/[#*_`>\[\]()]/g, " ")
+        .replace(/https?:\/\/\S+/g, " link ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    if (!cleanText) return;
+
+    const language = $("voiceLanguage").value;
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    const voices = speechSynthesis.getVoices();
+
+    utterance.lang = language;
+
+    const matchingVoice = voices.find(voice =>
+        voice.lang.toLowerCase() === language.toLowerCase()
+    ) || voices.find(voice =>
+        voice.lang.toLowerCase().startsWith(language.slice(0, 2).toLowerCase())
+    );
+
+    if (matchingVoice) utterance.voice = matchingVoice;
+
+    utterance.rate = 1;
+    utterance.pitch = 1;
+
+    utterance.onstart = () => {
+        $("statusText").textContent = "Speaking...";
+    };
+
+    utterance.onend = () => {
+        $("statusText").textContent = "Ready";
+    };
+
+    utterance.onerror = () => {
+        $("statusText").textContent = "Speech error";
+    };
+
     speechSynthesis.speak(utterance);
 }
 
@@ -796,22 +1038,47 @@ function setupVoice() {
         window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-        $("micButton").style.display = "none";
+        $("micButton").disabled = true;
+        $("micButton").title = "Speech recognition is not supported";
+        $("statusText").textContent = "Mic unsupported";
         return;
     }
 
     recognition = new SpeechRecognition();
-    recognition.lang = "uz-UZ";
     recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
 
-    recognition.onstart = () => $("statusText").textContent = "Listening...";
-    recognition.onend = () => $("statusText").textContent = "Ready";
-    recognition.onerror = () => $("statusText").textContent = "Voice unavailable";
+    recognition.onstart = () => {
+        $("statusText").textContent = "Listening...";
+        $("micButton").style.color = "var(--accent)";
+    };
+
+    recognition.onend = () => {
+        $("statusText").textContent = "Ready";
+        $("micButton").style.color = "";
+    };
+
+    recognition.onerror = event => {
+        const errors = {
+            "not-allowed": "Allow microphone access",
+            "no-speech": "No speech detected",
+            "network": "Voice network error",
+            "audio-capture": "Microphone not found",
+            "service-not-allowed": "Voice service unavailable"
+        };
+
+        $("statusText").textContent =
+            errors[event.error] || "Voice unavailable";
+    };
 
     recognition.onresult = event => {
-        const text = event.results[0][0].transcript;
-        $("messageInput").value +=
-            ($("messageInput").value ? " " : "") + text;
+        const transcript = event.results[0][0].transcript;
+        const input = $("messageInput");
+
+        input.value += (input.value ? " " : "") + transcript;
+        input.dispatchEvent(new Event("input"));
+        input.focus();
     };
 }
 
@@ -821,7 +1088,7 @@ async function exportChat() {
         return;
     }
 
-    const response = await fetch(`/api/chats/${currentChat}`);
+    const response = await apiFetch(`/api/chats/${currentChat}`);
     const data = await response.json();
 
     const content = data.messages.map(item =>
@@ -875,12 +1142,30 @@ $("fileInput").onchange = event => {
 
 $("micButton").onclick = () => {
     if (!recognition) return;
-    try { recognition.start(); } catch {}
+
+    recognition.lang = $("voiceLanguage").value;
+
+    try {
+        recognition.start();
+    } catch (error) {
+        $("statusText").textContent = "Microphone is busy";
+    }
 };
 
 $("voiceOutput").onclick = () => {
+    if (speechSynthesis.speaking || speechSynthesis.pending) {
+        speechSynthesis.cancel();
+        $("statusText").textContent = "Speech stopped";
+        return;
+    }
+
     voiceEnabled = !voiceEnabled;
-    $("voiceOutput").style.color = voiceEnabled ? "var(--accent)" : "";
+    $("voiceOutput").style.color =
+        voiceEnabled ? "var(--accent)" : "";
+
+    $("voiceOutput").title = voiceEnabled
+        ? "Voice output enabled"
+        : "Voice output disabled";
 };
 
 $("menuButton").onclick = () => $("sidebar").classList.toggle("open");

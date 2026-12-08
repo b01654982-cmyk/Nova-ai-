@@ -1,0 +1,27 @@
+{% extends "auth_base.html" %}
+{% set title = "Log in" %}
+
+{% block content %}
+<h1>Welcome back</h1>
+<p class="subtitle">Log in to continue with Nova AI.</p>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="flash">{{ message }}</div>
+{% endfor %}
+
+<form method="POST">
+    {{ form.hidden_tag() }}
+
+    <label for="username">Username or email</label>
+    {{ form.username(id="username", placeholder="Enter username or email", autocomplete="username") }}
+    {% for error in form.username.errors %}<div class="errors">{{ error }}</div>{% endfor %}
+
+    <label for="password">Password</label>
+    {{ form.password(id="password", placeholder="Enter your password", autocomplete="current-password") }}
+    {% for error in form.password.errors %}<div class="errors">{{ error }}</div>{% endfor %}
+
+    <button class="submit" type="submit">Log in</button>
+</form>
+
+<div class="footer">New to Nova AI? <a href="{{ url_for('register') }}">Create an account</a></div>
+{% endblock %}
