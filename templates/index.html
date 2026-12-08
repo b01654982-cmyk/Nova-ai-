@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nova AI</title>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+
+<style>
+:root {
+    --bg:#111114;
+    --panel:#19191e;
+    --panel2:#222229;
+    --text:#eeeeF2;
+    --muted:#96969f;
+    --border:#303038;
+    --accent:#8b7cff;
+    --accent2:#6655e8;
+    --hover:#292932;
+    --user:#292735;
+}
+body.light {
+    --bg:#f7f7fa;
+    --panel:#ffffff;
+    --panel2:#f0f0f5;
+    --text:#20202a;
+    --muted:#777783;
+    --border:#e5e5ec;
+    --accent:#6655e8;
+    --accent2:#5140d0;
+    --hover:#ededf4;
+    --user:#eeeafb;
+}
+* {box-sizing:border-box}
+body {
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:Inter,system-ui,-apple-system,sans-serif;
+    height:100vh;
+    overflow:hidden;
+}
+button,input,textarea {font:inherit}
+button {cursor:pointer}
+.app {display:flex;height:100vh}
+.sidebar {
+    width:270px;
+    background:var(--panel);
+    border-right:1px solid var(--border);
+    display:flex;
+    flex-direction:column;
+    padding:18px 13px;
+    flex-shrink:0;
+}
+.brand {
+    display:flex;
+    align-items:center;
+    gap:11px;
+    font-size:21px;
+    font-weight:750;
+    padding:7px 9px 23px;
+}
+.logo {
+    width:36px;height:36px;
+    border-radius:12px;
+    display:grid;place-items:center;
+    background:linear-gradient(135deg,#9d8cff,#5948d9);
+    color:white;font-size:20px;
+}
+.new-chat,.side-button {
+    border:1px solid var(--border);
+    background:var(--panel2);
+    color:var(--text);
+    border-radius:11px;
+    padding:12px;
+    text-align:left;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    width:100%;
+    margin-bottom:9px;
+}
+.new-chat:hover,.side-button:hover {background:var(--hover)}
+.search {
+    width:100%;
+    padding:11px 12px;
+    border-radius:10px;
+    border:1px solid var(--border);
+    background:var(--bg);
+    color:var(--text);
+    outline:none;
+    margin:7px 0 17px;
+}
+.section-label {
+    color:var(--muted);
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:1px;
+    padding:5px 9px 9px;
+}
+.chat-list {overflow-y:auto;flex:1}
+.chat-item {
+    display:flex;
+    align-items:center;
+    gap:7px;
+    padding:10px;
+    border-radius:9px;
+    cursor:pointer;
+    color:var(--muted);
+    margin-bottom:3px;
+    font-size:13px;
+}
+.chat-item:hover,.chat-item.active {background:var(--hover);color:var(--text)}
+.chat-title {
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    flex:1;
+}
+.chat-actions {display:none;gap:3px}
+.chat-item:hover .chat-actions {display:flex}
+.chat-actions button {
+    border:0;background:transparent;color:var(--muted);
+    padding:3px;border-radius:5px;
+}
+.chat-actions button:hover {background:var(--panel2);color:var(--text)}
+.sidebar-bottom {border-top:1px solid var(--border);padding-top:13px}
+.profile {
+    display:flex;align-items:center;gap:10px;
+    padding:10px 5px;font-size:13px;
+}
+.avatar {
+    width:33px;height:33px;border-radius:50%;
+    background:linear-gradient(135deg,#8877ff,#4d3dbb);
+    display:grid;place-items:center;color:white;font-weight:bold;
+}
+.main {flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar {
+    height:64px;
+    border-bottom:1px solid var(--border);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 23px;
+}
+.top-left {display:flex;align-items:center;gap:12px}
+.top-title {font-weight:650;font-size:16px}
+.model-select {
+    background:var(--panel2);
+    border:1px solid var(--border);
+    color:var(--text);
+    padding:8px 11px;border-radius:9px;
+    outline:none;max-width:210px;
+}
+.icon-btn {
+    width:37px;height:37px;border:1px solid var(--border);
+    border-radius:10px;background:var(--panel2);
+    color:var(--text);font-size:17px;
+}
+.icon-btn:hover {background:var(--hover)}
+.mobile-menu {display:none}
+.messages {
+    flex:1;overflow-y:auto;
+    padding:30px 20px 20px;
+    scroll-behavior:smooth;
+}
+.welcome {
+    max-width:760px;margin:12vh auto 0;text-align:center;
+}
+.welcome-logo {
+    width:65px;height:65px;border-radius:22px;
+    display:grid;place-items:center;margin:0 auto 23px;
+    background:linear-gradient(135deg,#9d8cff,#5948d9);
+    color:white;font-size:34px;
+    box-shadow:0 10px 40px #6555e833;
+}
+.welcome h1 {font-size:34px;margin:0 0 12px;letter-spacing:-1px}
+.gradient {
+    background:linear-gradient(90deg,#a99aff,#7a69ff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.welcome p {color:var(--muted);font-size:15px}
+.suggestions {
+    display:grid;grid-template-columns:repeat(2,1fr);
+    gap:10px;margin:35px auto;max-width:650px;
+}
+.suggestion {
+    text-align:left;padding:16px;border-radius:13px;
+    border:1px solid var(--border);background:var(--panel);
+    color:var(--text);font-size:13px;
+}
+.suggestion:hover {border-color:var(--accent);background:var(--hover)}
+.suggestion strong {display:block;margin-bottom:6px}
+.message {
+    max-width:820px;margin:0 auto 27px;
+    display:flex;gap:13px;align-items:flex-start;
+}
+.message.user {flex-direction:row-reverse}
+.message-avatar {
+    width:32px;height:32px;flex-shrink:0;border-radius:50%;
+    display:grid;place-items:center;background:var(--panel2);
+    font-size:14px;
+}
+.message.assistant .message-avatar {background:linear-gradient(135deg,#9d8cff,#5948d9);color:white}
+.bubble {
+    max-width:min(690px,90%);
+    line-height:1.7;font-size:14px;
+    overflow-wrap:anywhere;
+}
+.message.user .bubble {
+    background:var(--user);padding:12px 16px;
+    border-radius:17px 5px 17px 17px;
+}
+.message.assistant .bubble {padding:3px 0}
+.bubble p {margin:0 0 12px}
+.bubble p:last-child {margin-bottom:0}
+.bubble pre {
+    background:#101014;border:1px solid #34343d;
+    border-radius:11px;padding:15px;overflow-x:auto;
+    position:relative;margin:12px 0;
+}
+.bubble code {font-family:Consolas,monospace;font-size:13px}
+.bubble :not(pre)>code {
+    background:var(--panel2);padding:2px 5px;border-radius:5px;
+}
+.bubble pre button {
+    position:absolute;right:8px;top:8px;
+    border:1px solid #454550;background:#24242b;
+    color:white;padding:5px 8px;border-radius:6px;font-size:11px;
+}
+.bubble img {max-width:100%;border-radius:10px}
+.message-tools {display:flex;gap:6px;margin-top:10px}
+.message-tools button {
+    border:0;background:transparent;color:var(--muted);
+    padding:5px 8px;border-radius:7px;font-size:12px;
+}
+.message-tools button:hover {background:var(--panel2);color:var(--text)}
+.typing {display:flex;gap:5px;padding:10px 0}
+.typing span {
+    width:7px;height:7px;border-radius:50%;background:var(--muted);
+    animation:blink 1s infinite alternate;
+}
+.typing span:nth-child(2){animation-delay:.2s}
+.typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink {to{opacity:.2;transform:translateY(-4px)}}
+.composer-area {padding:12px 20px 22px}
+.composer {
+    max-width:820px;margin:auto;
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:18px;padding:12px 13px 9px;
+    box-shadow:0 8px 35px #00000012;
+}
+.preview-list {display:flex;gap:8px;flex-wrap:wrap}
+.preview {
+    position:relative;width:65px;height:65px;
+}
+.preview img {width:100%;height:100%;object-fit:cover;border-radius:9px}
+.preview button {
+    position:absolute;right:-5px;top:-5px;border:0;
+    background:#dc4444;color:white;border-radius:50%;
+    width:20px;height:20px;
+}
+#messageInput {
+    width:100%;resize:none;border:0;outline:none;
+    background:transparent;color:var(--text);
+    font-size:14px;line-height:1.6;
+    min-height:48px;max-height:180px;padding:8px 5px;
+}
+.composer-tools {display:flex;align-items:center;justify-content:space-between}
+.tool-group {display:flex;gap:7px;align-items:center}
+.tool-btn {
+    width:35px;height:35px;border:0;border-radius:9px;
+    background:transparent;color:var(--muted);font-size:17px;
+}
+.tool-btn:hover {background:var(--hover);color:var(--text)}
+.send-btn {
+    width:37px;height:37px;border:0;border-radius:11px;
+    background:var(--accent);color:white;font-size:18px;
+}
+.send-btn:hover {background:var(--accent2)}
+.send-btn:disabled {opacity:.45;cursor:not-allowed}
+.disclaimer {
+    text-align:center;color:var(--muted);
+    font-size:10px;margin-top:10px;
+}
+.status {font-size:11px;color:var(--muted)}
+.empty {color:var(--muted);font-size:13px;padding:10px}
+#fileInput {display:none}
+@media(max-width:750px) {
+    .sidebar {
+        position:fixed;z-index:10;left:-280px;top:0;bottom:0;
+        transition:left .25s;box-shadow:10px 0 30px #0004;
+    }
+    .sidebar.open {left:0}
+    .mobile-menu {display:block}
+    .topbar {padding:0 12px}
+    .messages {padding:22px 13px}
+    .composer-area {padding:8px 10px 13px}
+    .welcome {margin-top:10vh}
+    .welcome h1 {font-size:27px}
+    .suggestions {grid-template-columns:1fr}
+    .model-select {max-width:145px;font-size:12px}
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<aside class="sidebar" id="sidebar">
+    <div class="brand">
+        <div class="logo">✦</div>
+        <span>Nova AI</span>
+    </div>
+
+    <button class="new-chat" id="newChat">＋ &nbsp; New chat</button>
+    <input class="search" id="searchChats" placeholder="⌕  Search chats...">
+
+    <div class="section-label">Recent conversations</div>
+    <div class="chat-list" id="chatList">
+        <div class="empty">Loading chats...</div>
+    </div>
+
+    <div class="sidebar-bottom">
+        <button class="side-button" id="themeButton">☼ &nbsp; Toggle theme</button>
+        <button class="side-button" id="exportButton">⇩ &nbsp; Export conversation</button>
+        <div class="profile">
+            <div class="avatar">N</div>
+            <div>
+                <strong>Nova AI</strong>
+                <div class="status">Personal AI assistant</div>
+            </div>
+        </div>
+    </div>
+</aside>
+
+<main class="main">
+    <header class="topbar">
+        <div class="top-left">
+            <button class="icon-btn mobile-menu" id="menuButton">☰</button>
+            <span class="top-title">Nova AI</span>
+        </div>
+        <div class="top-left">
+            <select class="model-select" id="modelSelect">
+                <option>Loading models...</option>
+            </select>
+            <button class="icon-btn" id="topTheme" title="Theme">◐</button>
+        </div>
+    </header>
+
+    <section class="messages" id="messages">
+        <div class="welcome" id="welcome">
+            <div class="welcome-logo">✦</div>
+            <h1>What can I help you <span class="gradient">with?</span></h1>
+            <p>Your ideas, questions and creativity start here.</p>
+
+            <div class="suggestions">
+                <button class="suggestion" data-prompt="Python dasturlashni noldan o‘rgat.">
+                    <strong>⌘ Learn coding</strong>
+                    Learn Python step by step
+                </button>
+                <button class="suggestion" data-prompt="Sun'iy intellekt qanday ishlashini sodda tushuntir.">
+                    <strong>✧ Explore AI</strong>
+                    Understand artificial intelligence
+                </button>
+                <button class="suggestion" data-prompt="Menga ingliz tilida B1 darajadagi speaking mashqi ber.">
+                    <strong>◎ Practice English</strong>
+                    Improve your English
+                </button>
+                <button class="suggestion" data-prompt="Menga yangi va foydali loyiha g‘oyasini taklif qil.">
+                    <strong>◇ Get ideas</strong>
+                    Discover something new
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <footer class="composer-area">
+        <div class="composer">
+            <div class="preview-list" id="previewList"></div>
+            <textarea id="messageInput" rows="1" placeholder="Message Nova AI..."></textarea>
+
+            <div class="composer-tools">
+                <div class="tool-group">
+                    <button class="tool-btn" id="attachButton" title="Attach images">＋</button>
+                    <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple>
+                    <button class="tool-btn" id="micButton" title="Voice input">🎙</button>
+                    <span class="status" id="statusText">Ready</span>
+                </div>
+                <div class="tool-group">
+                    <button class="tool-btn" id="voiceOutput" title="Toggle voice output">🔊</button>
+                    <button class="send-btn" id="sendButton">↑</button>
+                </div>
+            </div>
+        </div>
+        <div class="disclaimer">Nova AI can make mistakes. Check important information.</div>
+    </footer>
+</main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let currentChat = null;
+let chats = [];
+let attachments = [];
+let busy = false;
+let voiceEnabled = false;
+let recognition = null;
+
+marked.setOptions({breaks:true,gfm:true});
+
+function safeMarkdown(text) {
+    return DOMPurify.sanitize(marked.parse(text || ""));
+}
+
+function renderCode(root) {
+    root.querySelectorAll("pre code").forEach(code => {
+        hljs.highlightElement(code);
+        const pre = code.parentElement;
+        if (pre.querySelector(".copy-code")) return;
+        const button = document.createElement("button");
+        button.className = "copy-code";
+        button.textContent = "Copy";
+        button.onclick = () => {
+            navigator.clipboard.writeText(code.innerText);
+            button.textContent = "Copied!";
+            setTimeout(() => button.textContent = "Copy",1200);
+        };
+        pre.appendChild(button);
+    });
+}
+
+function scrollBottom() {
+    $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+function showWelcome() {
+    $("messages").innerHTML = "";
+    const welcome = document.createElement("div");
+    welcome.className = "welcome";
+    welcome.id = "welcome";
+    welcome.innerHTML = `
+        <div class="welcome-logo">✦</div>
+        <h1>What can I help you <span class="gradient">with?</span></h1>
+        <p>Your ideas, questions and creativity start here.</p>
+        <div class="suggestions">
+            <button class="suggestion" data-prompt="Python dasturlashni noldan o‘rgat."><strong>⌘ Learn coding</strong>Learn Python step by step</button>
+            <button class="suggestion" data-prompt="Sun'iy intellekt qanday ishlashini sodda tushuntir."><strong>✧ Explore AI</strong>Understand artificial intelligence</button>
+            <button class="suggestion" data-prompt="Menga ingliz tilida B1 darajadagi speaking mashqi ber."><strong>◎ Practice English</strong>Improve your English</button>
+            <button class="suggestion" data-prompt="Menga yangi loyiha g‘oyasini taklif qil."><strong>◇ Get ideas</strong>Discover something new</button>
+        </div>`;
+    $("messages").appendChild(welcome);
+    welcome.querySelectorAll("[data-prompt]").forEach(btn => {
+        btn.onclick = () => {
+            $("messageInput").value = btn.dataset.prompt;
+            sendMessage();
+        };
+    });
+}
+
+function addMessage(role, text, options={}) {
+    $("welcome")?.remove();
+
+    const row = document.createElement("div");
+    row.className = "message " + role;
+
+    const avatar = document.createElement("div");
+    avatar.className = "message-avatar";
+    avatar.textContent = role === "user" ? "Y" : "✦";
+
+    const content = document.createElement("div");
+    content.className = "bubble";
+
+    if (role === "assistant") {
+        content.innerHTML = safeMarkdown(text);
+        renderCode(content);
+    } else {
+        content.textContent = text;
+    }
+
+    row.append(avatar,content);
+    $("messages").appendChild(row);
+
+    if (role === "assistant" && !options.streaming) {
+        const tools = document.createElement("div");
+        tools.className = "message-tools";
+
+        const copy = document.createElement("button");
+        copy.textContent = "Copy";
+        copy.onclick = () => navigator.clipboard.writeText(text);
+
+        const speak = document.createElement("button");
+        speak.textContent = "Read aloud";
+        speak.onclick = () => speakText(text);
+
+        tools.append(copy,speak);
+        content.appendChild(tools);
+    }
+
+    scrollBottom();
+    return content;
+}
+
+function showTyping() {
+    $("welcome")?.remove();
+    const row = document.createElement("div");
+    row.className = "message assistant";
+    row.id = "typing";
+    row.innerHTML = `<div class="message-avatar">✦</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
+    $("messages").appendChild(row);
+    scrollBottom();
+}
+
+async function loadModels() {
+    try {
+        const response = await fetch("/api/models");
+        const data = await response.json();
+        $("modelSelect").innerHTML = "";
+
+        data.models.forEach(model => {
+            const option = document.createElement("option");
+            option.value = model;
+            option.textContent = model;
+            if (model === data.default) option.selected = true;
+            $("modelSelect").appendChild(option);
+        });
+    } catch {
+        $("statusText").textContent = "Model list unavailable";
+    }
+}
+
+async function loadChats() {
+    try {
+        const response = await fetch("/api/chats");
+        const data = await response.json();
+        chats = data.chats || [];
+        renderChats();
+    } catch {
+        $("chatList").innerHTML = '<div class="empty">Could not load chats</div>';
+    }
+}
+
+function renderChats(filter="") {
+    const list = $("chatList");
+    list.innerHTML = "";
+
+    const filtered = chats.filter(chat =>
+        chat.title.toLowerCase().includes(filter.toLowerCase())
+    );
+
+    if (!filtered.length) {
+        list.innerHTML = '<div class="empty">No conversations yet</div>';
+        return;
+    }
+
+    filtered.forEach(chat => {
+        const item = document.createElement("div");
+        item.className = "chat-item" + (chat.id === currentChat ? " active" : "");
+
+        const title = document.createElement("span");
+        title.className = "chat-title";
+        title.textContent = chat.title;
+
+        const actions = document.createElement("div");
+        actions.className = "chat-actions";
+
+        const rename = document.createElement("button");
+        rename.textContent = "✎";
+        rename.title = "Rename";
+        rename.onclick = async event => {
+            event.stopPropagation();
+            const name = prompt("New conversation name:",chat.title);
+            if (!name?.trim()) return;
+
+            await fetch(`/api/chats/${chat.id}`,{
+                method:"PATCH",
+                headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({title:name.trim()})
+            });
+            loadChats();
+        };
+
+        const remove = document.createElement("button");
+        remove.textContent = "×";
+        remove.title = "Delete";
+        remove.onclick = async event => {
+            event.stopPropagation();
+            if (!confirm("Delete this conversation?")) return;
+
+            await fetch(`/api/chats/${chat.id}`,{method:"DELETE"});
+            if (currentChat === chat.id) {
+                currentChat = null;
+                showWelcome();
+            }
+            loadChats();
+        };
+
+        actions.append(rename,remove);
+        item.append(title,actions);
+        item.onclick = () => openChat(chat.id);
+        list.appendChild(item);
+    });
+}
+
+async function openChat(id) {
+    try {
+        const response = await fetch(`/api/chats/${id}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+
+        currentChat = id;
+        $("messages").innerHTML = "";
+
+        data.messages.forEach(message => {
+            addMessage(
+                message.role === "user" ? "user" : "assistant",
+                message.content
+            );
+        });
+
+        if (data.chat.model) $("modelSelect").value = data.chat.model;
+        renderChats($("searchChats").value);
+        $("sidebar").classList.remove("open");
+    } catch(error) {
+        alert("Could not open chat: " + error.message);
+    }
+}
+
+async function newChat() {
+    currentChat = null;
+    attachments = [];
+    renderPreviews();
+    showWelcome();
+    renderChats($("searchChats").value);
+    $("messageInput").focus();
+    $("sidebar").classList.remove("open");
+}
+
+function parseSSE(buffer, onEvent) {
+    const events = buffer.split("\n\n");
+    const remainder = events.pop();
+
+    for (const eventText of events) {
+        let event = "message";
+        let data = "";
+
+        for (const line of eventText.split("\n")) {
+            if (line.startsWith("event:")) event = line.slice(6).trim();
+            if (line.startsWith("data:")) data += line.slice(5).trim();
+        }
+
+        if (data) {
+            try { onEvent(event,JSON.parse(data)); }
+            catch {}
+        }
+    }
+
+    return remainder;
+}
+
+async function sendMessage() {
+    if (busy) return;
+
+    const input = $("messageInput");
+    const message = input.value.trim();
+
+    if (!message && !attachments.length) return;
+
+    busy = true;
+    $("sendButton").disabled = true;
+    $("statusText").textContent = "Thinking...";
+
+    input.value = "";
+    input.style.height = "48px";
+
+    const images = await Promise.all(attachments.map(file =>
+        new Promise((resolve,reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve({data:reader.result});
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        })
+    ));
+
+    attachments = [];
+    renderPreviews();
+
+    addMessage("user",message || "[Image attachment]");
+    const assistantBubble = addMessage("assistant","", {streaming:true});
+    let answer = "";
+    let failed = false;
+
+    try {
+        const response = await fetch("/api/chat/stream",{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+                message,
+                chat_id:currentChat,
+                model:$("modelSelect").value,
+                images
+            })
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || "Request failed");
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+            const {value,done} = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value,{stream:true});
+            buffer = parseSSE(buffer,(event,data) => {
+                if (event === "meta") {
+                    currentChat = data.chat_id;
+                }
+
+                if (event === "token") {
+                    answer += data.text;
+                    assistantBubble.innerHTML = safeMarkdown(answer);
+                    renderCode(assistantBubble);
+                    scrollBottom();
+                }
+
+                if (event === "error") {
+                    failed = true;
+                    throw new Error(data.error);
+                }
+            });
+        }
+
+        if (!answer && !failed) {
+            throw new Error("No response received.");
+        }
+
+        if (voiceEnabled && answer) speakText(answer);
+
+    } catch(error) {
+        assistantBubble.textContent = "Error: " + error.message;
+    } finally {
+        busy = false;
+        $("sendButton").disabled = false;
+        $("statusText").textContent = "Ready";
+        loadChats();
+    }
+}
+
+function renderPreviews() {
+    const box = $("previewList");
+    box.innerHTML = "";
+
+    attachments.forEach((file,index) => {
+        const url = URL.createObjectURL(file);
+        const item = document.createElement("div");
+        item.className = "preview";
+
+        const img = document.createElement("img");
+        img.src = url;
+
+        const remove = document.createElement("button");
+        remove.textContent = "×";
+        remove.onclick = () => {
+            attachments.splice(index,1);
+            URL.revokeObjectURL(url);
+            renderPreviews();
+        };
+
+        item.append(img,remove);
+        box.appendChild(item);
+    });
+}
+
+function speakText(text) {
+    if (!("speechSynthesis" in window)) {
+        alert("Speech synthesis is not supported in this browser.");
+        return;
+    }
+
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "uz-UZ";
+    speechSynthesis.speak(utterance);
+}
+
+function setupVoice() {
+    const SpeechRecognition =
+        window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        $("micButton").style.display = "none";
+        return;
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.lang = "uz-UZ";
+    recognition.interimResults = false;
+
+    recognition.onstart = () => $("statusText").textContent = "Listening...";
+    recognition.onend = () => $("statusText").textContent = "Ready";
+    recognition.onerror = () => $("statusText").textContent = "Voice unavailable";
+
+    recognition.onresult = event => {
+        const text = event.results[0][0].transcript;
+        $("messageInput").value +=
+            ($("messageInput").value ? " " : "") + text;
+    };
+}
+
+async function exportChat() {
+    if (!currentChat) {
+        alert("Open a conversation first.");
+        return;
+    }
+
+    const response = await fetch(`/api/chats/${currentChat}`);
+    const data = await response.json();
+
+    const content = data.messages.map(item =>
+        `## ${item.role === "user" ? "You" : "Nova AI"}\n\n${item.content}`
+    ).join("\n\n---\n\n");
+
+    const blob = new Blob([content],{type:"text/markdown"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "nova-conversation.md";
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+// Events
+
+$("newChat").onclick = newChat;
+$("sendButton").onclick = sendMessage;
+$("exportButton").onclick = exportChat;
+
+$("themeButton").onclick = $("topTheme").onclick = () => {
+    document.body.classList.toggle("light");
+    localStorage.setItem(
+        "nova-theme",
+        document.body.classList.contains("light") ? "light" : "dark"
+    );
+};
+
+$("searchChats").oninput = event => renderChats(event.target.value);
+
+$("attachButton").onclick = () => $("fileInput").click();
+
+$("fileInput").onchange = event => {
+    const files = Array.from(event.target.files);
+    for (const file of files) {
+        if (attachments.length >= 4) {
+            alert("Maximum 4 images.");
+            break;
+        }
+        if (!file.type.startsWith("image/")) continue;
+        if (file.size > 5 * 1024 * 1024) {
+            alert(file.name + " is larger than 5 MB.");
+            continue;
+        }
+        attachments.push(file);
+    }
+    renderPreviews();
+    event.target.value = "";
+};
+
+$("micButton").onclick = () => {
+    if (!recognition) return;
+    try { recognition.start(); } catch {}
+};
+
+$("voiceOutput").onclick = () => {
+    voiceEnabled = !voiceEnabled;
+    $("voiceOutput").style.color = voiceEnabled ? "var(--accent)" : "";
+};
+
+$("menuButton").onclick = () => $("sidebar").classList.toggle("open");
+
+$("messageInput").addEventListener("input",event => {
+    event.target.style.height = "48px";
+    event.target.style.height = Math.min(event.target.scrollHeight,180) + "px";
+});
+
+$("messageInput").addEventListener("keydown",event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendMessage();
+    }
+});
+
+document.querySelectorAll("[data-prompt]").forEach(button => {
+    button.onclick = () => {
+        $("messageInput").value = button.dataset.prompt;
+        sendMessage();
+    };
+});
+
+if (localStorage.getItem("nova-theme") === "light") {
+    document.body.classList.add("light");
+}
+
+setupVoice();
+loadModels();
+loadChats();
+showWelcome();
+</script>
+</body>
+</html>
